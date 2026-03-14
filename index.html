@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Lucky Block Battleground</title>
+<style>
+body {margin:0; font-family:Arial; background:#0f172a; color:white; overflow:hidden;}
+#menu {
+  position:absolute; top:0; left:0; width:100vw; height:100vh;
+  background:#1e293b; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  z-index:1000;
+}
+#menu input {
+  padding:10px; font-size:16px; margin:10px 0; border-radius:6px; border:none; width:200px;
+}
+#menu button {
+  padding:10px 20px; font-size:16px; border:none; border-radius:6px; background:#22c55e; color:white; cursor:pointer;
+}
+#game {position:relative; width:100vw; height:100vh; overflow:hidden; background:#1e293b; display:none;}
+.player,.bot {width:42px; height:42px; position:absolute; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:22px;}
+.player {background:#22c55e;}
+.bot {background:#ef4444;}
+.block {width:40px; height:40px; background:gold; position:absolute; border-radius:6px; display:flex; align-items:center; justify-content:center; font-weight:bold; color:black;}
+.item {position:absolute; width:26px; height:26px; display:flex; align-items:center; justify-content:center; font-size:22px;}
+.hpbar {position:absolute; width:50px; height:12px; background:#333; border-radius:4px; text-align:center; font-size:10px; color:white;}
+.hp {height:100%; background:#22c55e;}
+.nameTag {position:absolute; color:white; font-size:12px; text-align:center; width:50px;}
+.hpText {position:absolute; color:white; font-size:10px; text-align:center; width:50px;}
+#ui {position:absolute; padding:10px; z-index:1000;}
+#deathScreen {position:absolute; top:0; left:0; width:100vw; height:100vh; background:black; opacity:0; display:flex; align-items:center; justify-content:center; color:white; font-size:48px; pointer-events:none; transition:opacity 0.8s;}
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <h1>🎁 Lucky Block Battleground</h1>
+  <input id="nameInput" placeholder="Ton pseudo" autocomplete="off">
+  <button id="playBtn">PLAY</button>
+</div>
+
+<div id="game">
+  <div id="ui">❤️ Vie : <span id="hp">100</span> | ⚔️ Attaque : <span id="atk">20</span> | ⭐ Score : <span id="score">0</span></div>
+</div>
+
+<div id="deathScreen">💀 TU ES MORT 💀</div>
+
+<script>
+const menu = document.getElementById("menu");
+const game = document.getElementById("game");
+const deathScreen = document.getElementById("deathScreen");
+const playBtn = document.getElementById("playBtn");
+const nameInput = document.getElementById("nameInput");
+
+let playerName = "";
+let score = 0;
+let player = {x:200,y:200,speed:4,hp:100,attack:20,el:null,hpbar:null,hpfill:null,nameTag:null,hpText:null};
+const bots = [];
+const blocks = [];
+const items = [];
+let keys = {};
+let attackCooldown = false;
+let isDead = false;
+
+// START GAME
+playBtn.addEventListener("click", () => {
+  const pseudo = nameInput.value.trim();
+  if(!pseudo){ alert("Entre un pseudo !"); return; }
+  playerName = pseudo;
+  menu.style.display = "none";
+  game.style.display = "block";
+  resetGame();
+});
+
+// RESET GAME
+function resetGame(){
+  isDead=false;
+  score=0; player.hp=100; player.attack=20;
+  document.getElementById("hp").innerText = player.hp;
+  document.getElementById("score").innerText = score;
+  game.querySelectorAll(".player,.bot,.block,.item,.hpbar,.nameTag,.hpText").forEach(e=>e.remove());
+  bots.length=0; blocks.length=0; items.length=0;
+  createPlayer();
+  for(let i=0;i<3;i++) spawnBot();
+  spawnFallingBlock();
+  requestAnimationFrame(gameLoop);
+}
+
+// CREATE PLAYER
+function createPlayer(){
+  player.el = document.createElement("div"); player.el.className="player"; player.el.innerText="🙂"; game.appendChild(player.el);
+  player.hpbar = document.createElement("div"); player.hpbar.className="hpbar"; 
+  player.hpfill = document.createElement("div"); player.hpfill.className="hp"; player.hpbar.appendChild(player.hpfill); game.appendChild(player.hpbar);
+  player.nameTag = document.createElement("div"); player.nameTag.className="nameTag"; player.nameTag.innerText=playerName; game.appendChild(player.nameTag);
+  player.hpText = document.createElement("div"); player.hpText.className="hpText"; player.hpText.innerText=Math.floor(player.hp); game.appendChild(player.hpText);
+}
+
+// SPAWN BOT
+function spawnBot(){
+  const bot={x:Math.random()*500+50,y:Math.random()*400+50,speed:2,hp:150,attack:5,el:document.createElement("div"),hpbar:document.createElement("div"),hpfill:document.createElement("div"),nameTag:document.createElement("div"),hpText:document.createElement("div")};
+  bot.el.className="bot"; bot.el.innerText="🤖";
+  bot.hpbar.className="hpbar"; bot.hpfill.className="hp"; bot.hpbar.appendChild(bot.hpfill);
+  bot.nameTag.className="nameTag"; bot.nameTag.innerText="Bot"; bot.hpText.className="hpText"; bot.hpText.innerText=bot.hp;
+  game.appendChild(bot.el); game.appendChild(bot.hpbar); game.appendChild(bot.nameTag); game.appendChild(bot.hpText);
+  bots.push(bot);
+}
+
+// SPAWN FALLING BLOCK
+function spawnFallingBlock(){
+  const block={x:Math.random()*500+50,y:-40,el:document.createElement("div"),speed:2};
+  block.el.className="block"; block.el.innerText="?"; block.el.onclick=()=>dropItem(block);
+  game.appendChild(block.el); blocks.push(block);
+  function drop(){ block.y+=block.speed; if(block.y>=400) block.y=400; block.el.style.left=block.x+"px"; block.el.style.top=block.y+"px"; if(block.y<400) requestAnimationFrame(drop);}
+  drop();
+  setTimeout(spawnFallingBlock,3000);
+}
+
+// DROP ITEM FROM BLOCK
+function dropItem(block){
+  const reward=["attack","score","heal","speed"][Math.floor(Math.random()*4)];
+  const itemEl=document.createElement("div"); itemEl.className="item"; itemEl.innerText=reward==="attack"?"⚔️":reward==="score"?"💎":reward==="heal"?"❤️":"⚡";
+  const itemObj={x:block.x,y:block.y,type:reward,el:itemEl}; items.push(itemObj); game.appendChild(itemEl); block.el.remove();
+}
+
+// MOVEMENT
+document.addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+document.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+// ATTACK
+document.addEventListener("mousedown",()=>{
+  if(attackCooldown || isDead) return;
+  attackCooldown=true; setTimeout(()=>attackCooldown=false,300);
+  bots.forEach(bot=>{
+    const dx=player.x-bot.x; const dy=player.y-bot.y;
+    if(Math.sqrt(dx*dx+dy*dy)<50){ 
+      bot.hp-=player.attack;
+      if(bot.hp<=0){ bot.el.remove(); bot.hpbar.remove(); bot.nameTag.remove(); bot.hpText.remove(); bots.splice(bots.indexOf(bot),1); spawnBot(); score+=10; document.getElementById("score").innerText=score; }
+    }
+  });
+});
+
+// GAME LOOP
+function gameLoop(){
+  if(isDead) return;
+  let nx=player.x, ny=player.y;
+  if(keys["z"]||keys["w"]) ny-=player.speed; if(keys["s"]) ny+=player.speed; if(keys["q"]||keys["a"]) nx-=player.speed; if(keys["d"]) nx+=player.speed;
+  player.x=nx; player.y=ny;
+  player.el.style.left=player.x+"px"; player.el.style.top=player.y+"px";
+  player.hpbar.style.left=player.x+"px"; player.hpbar.style.top=(player.y-14)+"px"; player.hpfill.style.width=player.hp+"%";
+  player.nameTag.style.left=player.x+"px"; player.nameTag.style.top=(player.y-26)+"px";
+  player.hpText.style.left=player.x+"px"; player.hpText.style.top=(player.y-36)+"px"; player.hpText.innerText=Math.floor(player.hp);
+
+  // collect items
+  items.forEach((item,index)=>{
+    const dx=player.x-item.x; const dy=player.y-item.y;
+    if(Math.sqrt(dx*dx+dy*dy)<30){
+      if(item.type==="attack") player.attack+=5;
+      if(item.type==="score") score+=20;
+      if(item.type==="heal") player.hp=Math.min(100,player.hp+20);
+      if(item.type==="speed") player.speed+=1;
+      document.getElementById("hp").innerText=Math.floor(player.hp);
+      document.getElementById("score").innerText=score;
+      item.el.remove(); items.splice(index,1);
+    } else { item.el.style.left=item.x+"px"; item.el.style.top=item.y+"px"; }
+  });
+
+  // bots
+  bots.forEach(bot=>{
+    let dx=player.x-bot.x; let dy=player.y-bot.y; let dist=Math.sqrt(dx*dx+dy*dy);
+    if(dist>1){ bot.x+=bot.speed*dx/dist; bot.y+=bot.speed*dy/dist; }
+    if(dist<42){ 
+      player.hp-=bot.attack*0.2; bot.hp-=player.attack*0.5;
+      player.hp=Math.max(0,player.hp); bot.hp=Math.max(0,bot.hp);
+      document.getElementById("hp").innerText=Math.floor(player.hp); 
+      if(player.hp<=0){triggerDeath();}
+      if(bot.hp<=0){ bot.el.remove(); bot.hpbar.remove(); bot.nameTag.remove(); bot.hpText.remove(); bots.splice(bots.indexOf(bot),1); spawnBot(); score+=10; document.getElementById("score").innerText=score; }
+    }
+    bot.el.style.left=bot.x+"px"; bot.el.style.top=bot.y+"px";
+    bot.hpbar.style.left=bot.x+"px"; bot.hpbar.style.top=(bot.y-14)+"px"; bot.hpfill.style.width=Math.max(0,bot.hp)+"%";
+    bot.nameTag.style.left=bot.x+"px"; bot.nameTag.style.top=(bot.y-26)+"px";
+    bot.hpText.style.left=bot.x+"px"; bot.hpText.style.top=(bot.y-36)+"px"; bot.hpText.innerText=Math.floor(bot.hp);
+  });
+
+  requestAnimationFrame(gameLoop);
+}
+
+// DEATH SCREEN
+function triggerDeath(){
+  if(isDead) return;
+  isDead=true;
+  deathScreen.style.opacity=1;
+  setTimeout(()=>{
+    deathScreen.style.opacity=0;
+    menu.style.display="flex";
+    game.style.display="none";
+    resetGame();
+  },1200);
+}
+</script>
+</body>
+</html>
